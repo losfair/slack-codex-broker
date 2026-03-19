@@ -80,18 +80,6 @@ export function clampHistoryLimit(requested: number | undefined, fallback: numbe
   return Math.max(0, Math.min(resolved, max));
 }
 
-export function isRecoverableCodexTurnFailure(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return [
-    "Codex app-server websocket is not connected",
-    "Codex app-server websocket closed",
-    "WebSocket is not open",
-    "readyState 3",
-    "socket hang up",
-    "ECONNREFUSED",
-    "closed"
-  ].some((pattern) => message.includes(pattern));
-}
 
 export function isMissingActiveTurnSteerError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);

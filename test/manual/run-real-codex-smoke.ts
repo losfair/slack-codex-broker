@@ -33,8 +33,7 @@ async function main(): Promise<void> {
     const started = await client.startTurn(threadId, process.cwd(), [
       {
         type: "text",
-        text: "Reply with REAL_SMOKE_OK only.",
-        text_elements: []
+        text: "Reply with REAL_SMOKE_OK only."
       }
     ]);
     const result = await started.completion;

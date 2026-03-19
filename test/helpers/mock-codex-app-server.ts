@@ -3,13 +3,13 @@ import { randomUUID } from "node:crypto";
 
 import { WebSocketServer, type WebSocket } from "ws";
 
-import type { CodexInputItem } from "../../src/services/codex/app-server-client.js";
+import type { AgentInputItem } from "../../src/services/agent-backend.js";
 
 interface MockTurnRecord {
   readonly threadId: string;
   readonly turnId: string;
   readonly cwd: string;
-  readonly input: readonly CodexInputItem[];
+  readonly input: readonly AgentInputItem[];
   status: "inProgress" | "completed" | "interrupted" | "failed";
   finalMessage: string;
   errorMessage?: string | undefined;
@@ -27,7 +27,7 @@ export interface MockTurnContext {
   readonly threadId: string;
   readonly turnId: string;
   readonly cwd: string;
-  readonly input: readonly CodexInputItem[];
+  readonly input: readonly AgentInputItem[];
   readonly thread: MockThreadRecord;
   complete: (message?: string) => void;
   interrupt: (message?: string) => void;
@@ -42,7 +42,7 @@ export class MockCodexAppServer {
   readonly steers: Array<{
     readonly threadId: string;
     readonly turnId: string;
-    readonly input: readonly CodexInputItem[];
+    readonly input: readonly AgentInputItem[];
   }> = [];
   readonly onTurnStart: ((context: MockTurnContext) => Promise<void> | void) | undefined;
   readonly onTurnSteer: ((context: MockTurnContext) => Promise<void> | void) | undefined;
@@ -330,10 +330,10 @@ export class MockCodexAppServer {
   }
 }
 
-function normalizeInput(value: unknown): readonly CodexInputItem[] {
+function normalizeInput(value: unknown): readonly AgentInputItem[] {
   if (!Array.isArray(value)) {
     return [];
   }
 
-  return value as readonly CodexInputItem[];
+  return value as readonly AgentInputItem[];
 }

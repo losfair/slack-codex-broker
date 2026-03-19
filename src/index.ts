@@ -1,8 +1,10 @@
 import http from "node:http";
 
-import { loadConfig } from "./config.js";
+import { loadConfig, type AppConfig } from "./config.js";
 import { createHttpHandler } from "./http/router.js";
 import { configureLogger, logger } from "./logger.js";
+import type { AgentBackend } from "./services/agent-backend.js";
+import { ClaudeBackend } from "./services/claude/claude-backend.js";
 import { CodexBroker } from "./services/codex/codex-broker.js";
 import { JobManager } from "./services/job-manager.js";
 import { SessionManager } from "./services/session-manager.js";
@@ -25,22 +27,11 @@ export async function startService(): Promise<{
     stateStore,
     sessionsRoot: config.sessionsRoot
   });
-  const codexBroker = new CodexBroker({
-    serviceName: config.serviceName,
-    brokerHttpBaseUrl: config.brokerHttpBaseUrl,
-    codexHome: config.codexHome,
-    reposRoot: config.reposRoot,
-    hostCodexHomePath: config.codexHostHomePath,
-    codexAppServerPort: config.codexAppServerPort,
-    codexAppServerUrl: config.codexAppServerUrl,
-    codexAuthJsonPath: config.codexAuthJsonPath,
-    codexDisabledMcpServers: config.codexDisabledMcpServers,
-    openAiApiKey: config.codexOpenAiApiKey
-  });
+  const agentBackend = createAgentBackend(config);
   const bridge = new SlackCodexBridge({
     config,
     sessions: sessionManager,
-    codex: codexBroker
+    agent: agentBackend
   });
   const jobManager = new JobManager({
     sessions: sessionManager,
@@ -87,6 +78,33 @@ export async function startService(): Promise<{
       });
     }
   };
+}
+
+function createAgentBackend(config: AppConfig): AgentBackend {
+  if (config.agentBackend === "claude") {
+    return new ClaudeBackend({
+      serviceName: config.serviceName,
+      brokerHttpBaseUrl: config.brokerHttpBaseUrl,
+      reposRoot: config.reposRoot,
+      model: config.claudeModel,
+      apiKey: config.anthropicApiKey,
+      oauthToken: config.claudeOauthToken,
+      maxTurnTimeoutMs: config.claudeMaxTurnTimeoutMs
+    });
+  }
+
+  return new CodexBroker({
+    serviceName: config.serviceName,
+    brokerHttpBaseUrl: config.brokerHttpBaseUrl,
+    codexHome: config.codexHome,
+    reposRoot: config.reposRoot,
+    hostCodexHomePath: config.codexHostHomePath,
+    codexAppServerPort: config.codexAppServerPort,
+    codexAppServerUrl: config.codexAppServerUrl,
+    codexAuthJsonPath: config.codexAuthJsonPath,
+    codexDisabledMcpServers: config.codexDisabledMcpServers,
+    openAiApiKey: config.codexOpenAiApiKey
+  });
 }
 
 startService().catch((error: unknown) => {

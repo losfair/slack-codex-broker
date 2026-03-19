@@ -18,6 +18,11 @@ export interface AppConfig {
   readonly codexAppServerUrl?: string | undefined;
   readonly codexAppServerPort: number;
   readonly codexOpenAiApiKey?: string | undefined;
+  readonly agentBackend: "codex" | "claude";
+  readonly claudeModel?: string | undefined;
+  readonly anthropicApiKey?: string | undefined;
+  readonly claudeOauthToken?: string | undefined;
+  readonly claudeMaxTurnTimeoutMs: number;
   readonly port: number;
   readonly brokerHttpBaseUrl: string;
   readonly serviceName: string;
@@ -103,6 +108,20 @@ function getLogLevel(env: NodeJS.ProcessEnv, name: string, fallback: AppConfig["
   throw new Error(`Invalid log level environment variable: ${name}`);
 }
 
+function getAgentBackend(env: NodeJS.ProcessEnv, name: string): AppConfig["agentBackend"] {
+  const value = env[name];
+  if (!value) {
+    return "codex";
+  }
+
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "codex" || normalized === "claude") {
+    return normalized;
+  }
+
+  throw new Error(`Invalid agent backend environment variable: ${name} (expected "codex" or "claude")`);
+}
+
 export function loadConfig(env = process.env): AppConfig {
   const dataRoot = env.DATA_ROOT ? path.resolve(env.DATA_ROOT) : path.resolve(".data");
   const stateDir = env.STATE_DIR ? path.resolve(env.STATE_DIR) : path.join(dataRoot, "state");
@@ -131,6 +150,11 @@ export function loadConfig(env = process.env): AppConfig {
     codexAppServerUrl: getOptional(env, "CODEX_APP_SERVER_URL"),
     codexAppServerPort: getNumber(env, "CODEX_APP_SERVER_PORT", 4590),
     codexOpenAiApiKey: getOptional(env, "OPENAI_API_KEY"),
+    agentBackend: getAgentBackend(env, "AGENT_BACKEND"),
+    claudeModel: getOptional(env, "CLAUDE_MODEL"),
+    anthropicApiKey: getOptional(env, "ANTHROPIC_API_KEY"),
+    claudeOauthToken: getOptional(env, "CLAUDE_CODE_OAUTH_TOKEN"),
+    claudeMaxTurnTimeoutMs: getNumber(env, "CLAUDE_MAX_TURN_TIMEOUT_MS", 300_000),
     port,
     brokerHttpBaseUrl: env.BROKER_HTTP_BASE_URL ?? `http://127.0.0.1:${port}`,
     serviceName: env.SERVICE_NAME ?? "slack-codex-broker",

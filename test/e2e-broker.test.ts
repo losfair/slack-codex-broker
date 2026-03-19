@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { CodexInputItem } from "../src/services/codex/app-server-client.js";
+import type { AgentInputItem } from "../src/services/agent-backend.js";
 import { MockCodexAppServer } from "./helpers/mock-codex-app-server.js";
 import { MockSlackServer } from "./manual/mock-slack-server.js";
 
@@ -504,9 +504,9 @@ async function getFreePort(): Promise<number> {
   return port;
 }
 
-function collectTextInput(input: readonly CodexInputItem[]): string {
+function collectTextInput(input: readonly AgentInputItem[]): string {
   return input
-    .filter((item): item is Extract<CodexInputItem, { type: "text" }> => item.type === "text")
+    .filter((item): item is Extract<AgentInputItem, { type: "text" }> => item.type === "text")
     .map((item) => item.text)
     .join("\n");
 }

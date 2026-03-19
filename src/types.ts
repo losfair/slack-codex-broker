@@ -5,7 +5,7 @@ export interface SlackSessionRecord {
   readonly workspacePath: string;
   readonly createdAt: string;
   readonly updatedAt: string;
-  readonly codexThreadId?: string | undefined;
+  readonly agentThreadId?: string | undefined;
   readonly activeTurnId?: string | undefined;
   readonly lastObservedMessageTs?: string | undefined;
   readonly lastDeliveredMessageTs?: string | undefined;
@@ -172,9 +172,5 @@ export interface ResolvedSlackThreadMessage extends SlackThreadMessage {
   readonly sender: SlackUserIdentity | null;
 }
 
-export interface CodexTurnResult {
-  readonly threadId: string;
-  readonly turnId: string;
-  readonly finalMessage: string;
-  readonly aborted: boolean;
-}
+// AgentTurnResult is defined in services/agent-backend.ts
+export type { AgentTurnResult } from "./services/agent-backend.js";

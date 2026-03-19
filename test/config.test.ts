@@ -75,4 +75,42 @@ describe("loadConfig", () => {
     expect(config.logRawCodexRpc).toBe(false);
     expect(config.logRawHttpRequests).toBe(true);
   });
+
+  it("defaults agent backend to codex", () => {
+    const config = loadConfig({
+      SLACK_APP_TOKEN: "xapp-test",
+      SLACK_BOT_TOKEN: "xoxb-test"
+    } as NodeJS.ProcessEnv);
+
+    expect(config.agentBackend).toBe("codex");
+    expect(config.claudeModel).toBeUndefined();
+    expect(config.anthropicApiKey).toBeUndefined();
+    expect(config.claudeMaxTurnTimeoutMs).toBe(300_000);
+  });
+
+  it("parses claude backend configuration", () => {
+    const config = loadConfig({
+      SLACK_APP_TOKEN: "xapp-test",
+      SLACK_BOT_TOKEN: "xoxb-test",
+      AGENT_BACKEND: "claude",
+      CLAUDE_MODEL: "claude-sonnet-4-6",
+      ANTHROPIC_API_KEY: "sk-ant-test",
+      CLAUDE_MAX_TURN_TIMEOUT_MS: "60000"
+    } as NodeJS.ProcessEnv);
+
+    expect(config.agentBackend).toBe("claude");
+    expect(config.claudeModel).toBe("claude-sonnet-4-6");
+    expect(config.anthropicApiKey).toBe("sk-ant-test");
+    expect(config.claudeMaxTurnTimeoutMs).toBe(60_000);
+  });
+
+  it("rejects invalid agent backend value", () => {
+    expect(() =>
+      loadConfig({
+        SLACK_APP_TOKEN: "xapp-test",
+        SLACK_BOT_TOKEN: "xoxb-test",
+        AGENT_BACKEND: "gpt"
+      } as NodeJS.ProcessEnv)
+    ).toThrowError(/Invalid agent backend/);
+  });
 });

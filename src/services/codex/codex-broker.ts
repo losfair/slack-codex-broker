@@ -2,15 +2,16 @@ import { AppServerClient } from "./app-server-client.js";
 import { AppServerProcess } from "./app-server-process.js";
 import type { SlackSessionRecord, SlackUserIdentity } from "../../types.js";
 import type {
-  CodexInputItem,
+  AgentBackend,
+  AgentInputItem,
   ReadTurnResultOptions,
   ReadTurnResult,
   StartedTurn
-} from "./app-server-client.js";
+} from "../agent-backend.js";
 import { logger } from "../../logger.js";
 import { getPersonalMemoryPath } from "./codex-home.js";
 
-export class CodexBroker {
+export class CodexBroker implements AgentBackend {
   readonly #appServerProcess?: AppServerProcess;
   #client: AppServerClient;
   readonly #loadedThreadIds = new Set<string>();
@@ -84,8 +85,8 @@ export class CodexBroker {
   }
 
   async ensureThread(session: SlackSessionRecord): Promise<string> {
-    if (session.codexThreadId && this.#loadedThreadIds.has(session.codexThreadId)) {
-      return session.codexThreadId;
+    if (session.agentThreadId && this.#loadedThreadIds.has(session.agentThreadId)) {
+      return session.agentThreadId;
     }
 
     const threadId = await this.#withRecovery(() => this.#client.ensureThread(session));
@@ -93,24 +94,24 @@ export class CodexBroker {
     return threadId;
   }
 
-  async startTurn(session: SlackSessionRecord, input: readonly CodexInputItem[]): Promise<StartedTurn> {
-    if (!session.codexThreadId) {
+  async startTurn(session: SlackSessionRecord, input: readonly AgentInputItem[]): Promise<StartedTurn> {
+    if (!session.agentThreadId) {
       throw new Error(`Session ${session.key} has no Codex thread id`);
     }
 
     return await this.#withRecovery(() =>
-      this.#client.startTurn(session.codexThreadId!, session.workspacePath, input)
+      this.#client.startTurn(session.agentThreadId!, session.workspacePath, input)
     );
   }
 
-  async steer(session: SlackSessionRecord, input: readonly CodexInputItem[]): Promise<void> {
-    if (!session.codexThreadId || !session.activeTurnId) {
+  async steer(session: SlackSessionRecord, input: readonly AgentInputItem[]): Promise<void> {
+    if (!session.agentThreadId || !session.activeTurnId) {
       throw new Error(`Session ${session.key} has no active Codex turn to steer`);
     }
 
     await this.#withRecovery(() =>
       this.#client.steerTurn({
-        threadId: session.codexThreadId!,
+        threadId: session.agentThreadId!,
         turnId: session.activeTurnId!,
         input
       })
@@ -118,11 +119,11 @@ export class CodexBroker {
   }
 
   async interrupt(session: SlackSessionRecord): Promise<void> {
-    if (!session.codexThreadId || !session.activeTurnId) {
+    if (!session.agentThreadId || !session.activeTurnId) {
       return;
     }
 
-    await this.#withRecovery(() => this.#client.interruptTurn(session.codexThreadId!, session.activeTurnId!));
+    await this.#withRecovery(() => this.#client.interruptTurn(session.agentThreadId!, session.activeTurnId!));
   }
 
   async readTurnResult(
@@ -130,11 +131,11 @@ export class CodexBroker {
     turnId: string,
     options?: ReadTurnResultOptions
   ): Promise<ReadTurnResult | null> {
-    if (!session.codexThreadId) {
+    if (!session.agentThreadId) {
       return null;
     }
 
-    return await this.#withRecovery(() => this.#client.readTurnResult(session.codexThreadId!, turnId, options));
+    return await this.#withRecovery(() => this.#client.readTurnResult(session.agentThreadId!, turnId, options));
   }
 
   #createClient(url: string): AppServerClient {
@@ -175,7 +176,7 @@ export class CodexBroker {
     try {
       return await operation();
     } catch (error) {
-      if (!isRecoverableCodexConnectionError(error)) {
+      if (!this.isRecoverableError(error)) {
         throw error;
       }
 
@@ -249,16 +250,16 @@ export class CodexBroker {
       url: this.#appServerProcess?.url ?? this.#codexAppServerUrl ?? null
     });
   }
-}
 
-function isRecoverableCodexConnectionError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return [
-    "Codex app-server websocket is not connected",
-    "WebSocket is not open",
-    "readyState 3",
-    "socket hang up",
-    "ECONNREFUSED",
-    "closed"
-  ].some((pattern) => message.includes(pattern));
+  isRecoverableError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    return [
+      "Codex app-server websocket is not connected",
+      "WebSocket is not open",
+      "readyState 3",
+      "socket hang up",
+      "ECONNREFUSED",
+      "closed"
+    ].some((pattern) => message.includes(pattern));
+  }
 }

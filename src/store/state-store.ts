@@ -344,7 +344,7 @@ export class StateStore {
     this.#backgroundJobs = new Map();
   }
 
-  #normalizeSession(session: Partial<SlackSessionRecord>): SlackSessionRecord {
+  #normalizeSession(session: Partial<SlackSessionRecord> & { codexThreadId?: string }): SlackSessionRecord {
     const workspacePath = session.workspacePath
       ? String(session.workspacePath)
       : path.join(
@@ -359,7 +359,7 @@ export class StateStore {
       workspacePath,
       createdAt: String(session.createdAt),
       updatedAt: String(session.updatedAt),
-      codexThreadId: session.codexThreadId,
+      agentThreadId: session.agentThreadId ?? session.codexThreadId,
       activeTurnId: session.activeTurnId,
       lastObservedMessageTs: session.lastObservedMessageTs,
       lastDeliveredMessageTs: session.lastDeliveredMessageTs

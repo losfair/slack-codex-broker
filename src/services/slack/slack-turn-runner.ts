@@ -1,8 +1,10 @@
-import type { CodexInputItem } from "../codex/app-server-client.js";
-import { CodexBroker } from "../codex/codex-broker.js";
+import type {
+  AgentBackend,
+  AgentInputItem,
+  AgentTurnResult
+} from "../agent-backend.js";
 import { logger } from "../../logger.js";
 import type {
-  CodexTurnResult,
   SlackInputMessage,
   SlackSessionRecord
 } from "../../types.js";
@@ -10,21 +12,20 @@ import { SessionManager } from "../session-manager.js";
 import { SlackApi } from "./slack-api.js";
 import { formatSlackMessageForCodex } from "./slack-message-format.js";
 import { SlackInboundStore } from "./slack-inbound-store.js";
-import { isRecoverableCodexTurnFailure } from "./slack-conversation-utils.js";
 
 export class SlackTurnRunner {
-  readonly #codex: CodexBroker;
+  readonly #agent: AgentBackend;
   readonly #slackApi: SlackApi;
   readonly #sessions: SessionManager;
   readonly #inboundStore: SlackInboundStore;
 
   constructor(options: {
-    readonly codex: CodexBroker;
+    readonly agent: AgentBackend;
     readonly slackApi: SlackApi;
     readonly sessions: SessionManager;
     readonly inboundStore: SlackInboundStore;
   }) {
-    this.#codex = options.codex;
+    this.#agent = options.agent;
     this.#slackApi = options.slackApi;
     this.#sessions = options.sessions;
     this.#inboundStore = options.inboundStore;
@@ -36,7 +37,7 @@ export class SlackTurnRunner {
       : null;
     const formattedMessage = formatSlackMessageForCodex(item, sender);
     const imageItems = await this.#buildImageInputItems(item);
-    await this.#codex.steer(
+    await this.#agent.steer(
       session,
       [
         createTextInputItem([
@@ -54,7 +55,7 @@ export class SlackTurnRunner {
     );
   }
 
-  async buildTurnInput(message: SlackInputMessage): Promise<readonly CodexInputItem[]> {
+  async buildTurnInput(message: SlackInputMessage): Promise<readonly AgentInputItem[]> {
     const sender = message.source !== "background_job_event" && message.source !== "recovered_thread_batch" && message.senderKind === "user"
       ? await this.#slackApi.getUserIdentity(message.userId)
       : null;
@@ -70,16 +71,16 @@ export class SlackTurnRunner {
     readonly session: SlackSessionRecord;
     readonly sessionKey: string;
     readonly senderUserId: string;
-    readonly input: readonly CodexInputItem[];
+    readonly input: readonly AgentInputItem[];
     readonly messageTsList: readonly string[];
   }): Promise<{
     readonly session: SlackSessionRecord;
-    readonly result: CodexTurnResult;
+    readonly result: AgentTurnResult;
   }> {
     let session = options.session;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const startedTurn = await this.#codex.startTurn(session, options.input);
+      const startedTurn = await this.#agent.startTurn(session, options.input);
       logger.debug("Codex turn started", {
         sessionKey: options.sessionKey,
         turnId: startedTurn.turnId,
@@ -128,7 +129,7 @@ export class SlackTurnRunner {
         await this.#inboundStore.resetTurnBatchToPending(session, startedTurn.turnId);
         session = await this.#sessions.setActiveTurnId(session.channelId, session.rootThreadTs, undefined);
 
-        if (attempt === 1 || !isRecoverableCodexTurnFailure(error)) {
+        if (attempt === 1 || !this.#agent.isRecoverableError(error)) {
           throw error;
         }
 
@@ -152,7 +153,7 @@ export class SlackTurnRunner {
       readonly treatMissingAsStale?: boolean | undefined;
     }
   ) {
-    return await this.#codex.readTurnResult(session, turnId, options);
+    return await this.#agent.readTurnResult(session, turnId, options);
   }
 
   async ensureCodexThread(session: SlackSessionRecord): Promise<SlackSessionRecord> {
@@ -160,20 +161,20 @@ export class SlackTurnRunner {
   }
 
   async interrupt(session: SlackSessionRecord): Promise<void> {
-    await this.#codex.interrupt(session);
+    await this.#agent.interrupt(session);
   }
 
   async #ensureCodexThreadInternal(session: SlackSessionRecord): Promise<SlackSessionRecord> {
-    if (session.codexThreadId) {
-      await this.#codex.ensureThread(session);
+    if (session.agentThreadId) {
+      await this.#agent.ensureThread(session);
       return session;
     }
 
-    const codexThreadId = await this.#codex.ensureThread(session);
-    return await this.#sessions.setCodexThreadId(session.channelId, session.rootThreadTs, codexThreadId);
+    const agentThreadId = await this.#agent.ensureThread(session);
+    return await this.#sessions.setAgentThreadId(session.channelId, session.rootThreadTs, agentThreadId);
   }
 
-  async #buildImageInputItems(message: SlackInputMessage): Promise<readonly CodexInputItem[]> {
+  async #buildImageInputItems(message: SlackInputMessage): Promise<readonly AgentInputItem[]> {
     const images = [
       ...(message.images ?? []),
       ...((message.batchMessages ?? []).flatMap((entry) => entry.images ?? []))
@@ -214,9 +215,9 @@ export class SlackTurnRunner {
   async #recoverTurnResult(
     session: SlackSessionRecord,
     turnId: string
-  ): Promise<CodexTurnResult | null> {
+  ): Promise<AgentTurnResult | null> {
     try {
-      const snapshot = await this.#codex.readTurnResult(session, turnId, {
+      const snapshot = await this.#agent.readTurnResult(session, turnId, {
         syncActiveTurn: true
       });
 
@@ -226,7 +227,7 @@ export class SlackTurnRunner {
 
       if (snapshot.status === "completed") {
         return {
-          threadId: session.codexThreadId ?? "",
+          threadId: session.agentThreadId ?? "",
           turnId,
           finalMessage: snapshot.finalMessage,
           aborted: false
@@ -235,7 +236,7 @@ export class SlackTurnRunner {
 
       if (snapshot.status === "interrupted") {
         return {
-          threadId: session.codexThreadId ?? "",
+          threadId: session.agentThreadId ?? "",
           turnId,
           finalMessage: snapshot.finalMessage,
           aborted: true
@@ -258,10 +259,9 @@ export class SlackTurnRunner {
   }
 }
 
-function createTextInputItem(text: string): CodexInputItem {
+function createTextInputItem(text: string): AgentInputItem {
   return {
     type: "text",
-    text,
-    text_elements: []
+    text
   };
 }

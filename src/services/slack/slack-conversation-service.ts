@@ -12,7 +12,7 @@ import type {
   SlackSessionRecord,
   SlackThreadMessage
 } from "../../types.js";
-import { CodexBroker } from "../codex/codex-broker.js";
+import type { AgentBackend } from "../agent-backend.js";
 import {
   SlackApi,
   type SlackUploadedFile
@@ -68,7 +68,7 @@ export class SlackConversationService {
   constructor(options: {
     readonly config: AppConfig;
     readonly sessions: SessionManager;
-    readonly codex: CodexBroker;
+    readonly agent: AgentBackend;
     readonly slackApi: SlackApi;
     readonly selfMessageFilter: SlackSelfMessageFilter;
   }) {
@@ -81,7 +81,7 @@ export class SlackConversationService {
       slackApi: this.#slackApi
     });
     this.#turnRunner = new SlackTurnRunner({
-      codex: options.codex,
+      agent: options.agent,
       slackApi: this.#slackApi,
       sessions: this.#sessions,
       inboundStore: this.#inboundStore
@@ -312,7 +312,7 @@ export class SlackConversationService {
     const runtime = this.#getRuntimeSession(session.key);
     runtime.queue.length = 0;
 
-    if (!session.activeTurnId || !session.codexThreadId) {
+    if (!session.activeTurnId || !session.agentThreadId) {
       return false;
     }
 
@@ -676,11 +676,12 @@ export class SlackConversationService {
 
         session = turnOutcome.session;
         const result = turnOutcome.result;
-        logger.debug("Codex turn finished without broker-managed Slack reply forwarding", {
+
+        logger.info("Agent turn finished", {
           sessionKey,
           turnId: result.turnId,
           aborted: result.aborted,
-          hadFinalMessage: Boolean(result.finalMessage)
+          finalMessage: result.finalMessage || null
         });
       } catch (error) {
         if (runtime.generation !== generation) {
@@ -690,7 +691,7 @@ export class SlackConversationService {
         await this.#postBotThreadMessage(
           session.channelId,
           session.rootThreadTs,
-          `Codex run failed: ${error instanceof Error ? error.message : String(error)}`
+          `Agent run failed: ${error instanceof Error ? error.message : String(error)}`
         );
         await this.#sessions.setActiveTurnId(session.channelId, session.rootThreadTs, undefined);
         break;

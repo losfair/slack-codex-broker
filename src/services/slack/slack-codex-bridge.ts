@@ -6,7 +6,7 @@ import type {
   SlackSessionRecord,
   SlackUserIdentity
 } from "../../types.js";
-import { CodexBroker } from "../codex/codex-broker.js";
+import type { AgentBackend } from "../agent-backend.js";
 import { SessionManager } from "../session-manager.js";
 import {
   type ParsedSlackEvent,
@@ -21,7 +21,7 @@ import { SlackSocketModeClient } from "./socket-mode-client.js";
 export class SlackCodexBridge {
   readonly #config: AppConfig;
   readonly #sessions: SessionManager;
-  readonly #codex: CodexBroker;
+  readonly #agent: AgentBackend;
   readonly #slackApi: SlackApi;
   readonly #slackSocket: SlackSocketModeClient;
   readonly #selfMessageFilter = new SlackSelfMessageFilter();
@@ -32,11 +32,11 @@ export class SlackCodexBridge {
   constructor(options: {
     readonly config: AppConfig;
     readonly sessions: SessionManager;
-    readonly codex: CodexBroker;
+    readonly agent: AgentBackend;
   }) {
     this.#config = options.config;
     this.#sessions = options.sessions;
-    this.#codex = options.codex;
+    this.#agent = options.agent;
     this.#slackApi = new SlackApi({
       baseUrl: this.#config.slackApiBaseUrl,
       appToken: this.#config.slackAppToken,
@@ -49,7 +49,7 @@ export class SlackCodexBridge {
     this.#conversations = new SlackConversationService({
       config: this.#config,
       sessions: this.#sessions,
-      codex: this.#codex,
+      agent: this.#agent,
       slackApi: this.#slackApi,
       selfMessageFilter: this.#selfMessageFilter
     });
@@ -57,7 +57,7 @@ export class SlackCodexBridge {
 
   async start(): Promise<void> {
     await this.#sessions.load();
-    await this.#codex.start();
+    await this.#agent.start();
 
     const auth = await this.#slackApi.authTest();
     this.#botUserId = auth.userId;
@@ -65,7 +65,7 @@ export class SlackCodexBridge {
     this.#conversations.setBotUserId(auth.userId);
 
     this.#botIdentity = await this.#slackApi.getUserIdentity(this.#botUserId);
-    this.#codex.setSlackBotIdentity(this.#botIdentity);
+    this.#agent.setSlackBotIdentity(this.#botIdentity);
 
     await this.#conversations.start();
 
@@ -85,7 +85,7 @@ export class SlackCodexBridge {
   async stop(): Promise<void> {
     await this.#slackSocket.stop();
     await this.#conversations.stop();
-    await this.#codex.stop();
+    await this.#agent.stop();
   }
 
   async readThreadHistory(options: {

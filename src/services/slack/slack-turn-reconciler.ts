@@ -22,7 +22,7 @@ export class SlackTurnReconciler {
   async reconcileSingleActiveTurn(
     session: SlackSessionRecord
   ): Promise<"cleared" | "retained"> {
-    if (!session.codexThreadId || !session.activeTurnId) {
+    if (!session.agentThreadId || !session.activeTurnId) {
       await this.#sessions.setActiveTurnId(session.channelId, session.rootThreadTs, undefined);
       return "cleared";
     }

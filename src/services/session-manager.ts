@@ -79,11 +79,11 @@ export class SessionManager {
     });
   }
 
-  async setCodexThreadId(channelId: string, rootThreadTs: string, codexThreadId: string): Promise<SlackSessionRecord> {
+  async setAgentThreadId(channelId: string, rootThreadTs: string, agentThreadId: string): Promise<SlackSessionRecord> {
     const session = this.#requireSession(channelId, rootThreadTs);
     const next: SlackSessionRecord = {
       ...session,
-      codexThreadId
+      agentThreadId
     };
     await this.updateSession(next);
     return next;

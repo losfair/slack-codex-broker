@@ -136,8 +136,7 @@ describe("AppServerClient disconnect handling", () => {
     const started = await client.startTurn("thread-1", "/tmp", [
       {
         type: "text",
-        text: "hello",
-        text_elements: []
+        text: "hello"
       }
     ]);
 
@@ -250,8 +249,7 @@ describe("AppServerClient disconnect handling", () => {
     const started = await client.startTurn("thread-1", "/tmp", [
       {
         type: "text",
-        text: "hello",
-        text_elements: []
+        text: "hello"
       }
     ]);
 
@@ -318,8 +316,7 @@ describe("AppServerClient disconnect handling", () => {
     const started = await client.startTurn("thread-1", "/tmp", [
       {
         type: "text",
-        text: "hello",
-        text_elements: []
+        text: "hello"
       }
     ]);
 
@@ -367,8 +364,7 @@ describe("AppServerClient disconnect handling", () => {
       input: [
         {
           type: "text",
-          text: "latest instruction",
-          text_elements: []
+          text: "latest instruction"
         },
         {
           type: "image",
@@ -493,7 +489,7 @@ describe("AppServerClient disconnect handling", () => {
     await expect(client.ensureThread({
       channelId: "C123",
       rootThreadTs: "111.222",
-      codexThreadId: "thread-1",
+      agentThreadId: "thread-1",
       workspacePath: "/tmp/workspace"
     })).resolves.toBe("thread-1");
 

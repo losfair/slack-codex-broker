@@ -4,7 +4,13 @@ import fs from "node:fs/promises";
 import WebSocket from "ws";
 
 import { logger } from "../../logger.js";
-import type { CodexTurnResult, SlackUserIdentity } from "../../types.js";
+import type { AgentTurnResult, SlackUserIdentity } from "../../types.js";
+import type {
+  AgentInputItem,
+  StartedTurn,
+  ReadTurnResult,
+  ReadTurnResultOptions
+} from "../agent-backend.js";
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -17,43 +23,24 @@ interface ActiveTurn {
   readonly threadId: string;
   readonly turnId: string;
   text: string;
-  resolve: (result: CodexTurnResult) => void;
+  resolve: (result: AgentTurnResult) => void;
   reject: (error: Error) => void;
 }
 
-export interface StartedTurn {
-  readonly turnId: string;
-  readonly completion: Promise<CodexTurnResult>;
-}
-
-export interface CodexTextInputItem {
-  readonly type: "text";
-  readonly text: string;
-  readonly text_elements: readonly [];
-}
-
-export interface CodexImageInputItem {
-  readonly type: "image";
-  readonly url: string;
-}
-
-export type CodexInputItem = CodexTextInputItem | CodexImageInputItem;
-
-export interface SteerTurnOptions {
+interface SteerTurnOptions {
   readonly threadId: string;
   readonly turnId: string;
-  readonly input: readonly CodexInputItem[];
+  readonly input: readonly AgentInputItem[];
 }
 
-export interface ReadTurnResult {
-  readonly status: "completed" | "failed" | "interrupted" | "inProgress" | "unknown";
-  readonly finalMessage: string;
-  readonly errorMessage?: string | undefined;
-}
-
-export interface ReadTurnResultOptions {
-  readonly syncActiveTurn?: boolean | undefined;
-  readonly treatMissingAsStale?: boolean | undefined;
+/** Convert shared AgentInputItem to Codex wire format (adds text_elements). */
+function toCodexWireInput(items: readonly AgentInputItem[]): JsonValue[] {
+  return items.map((item) => {
+    if (item.type === "text") {
+      return { type: "text", text: item.text, text_elements: [] } as unknown as JsonValue;
+    }
+    return { type: "image", url: item.url } as unknown as JsonValue;
+  });
 }
 
 export class AppServerClient extends EventEmitter {
@@ -170,18 +157,18 @@ export class AppServerClient extends EventEmitter {
   }
 
   async ensureThread(session: {
-    readonly codexThreadId?: string | undefined;
+    readonly agentThreadId?: string | undefined;
     readonly workspacePath: string;
     readonly channelId: string;
     readonly rootThreadTs: string;
   }): Promise<string> {
-    if (session.codexThreadId) {
+    if (session.agentThreadId) {
       logger.debug("Resuming Codex thread", {
-        threadId: session.codexThreadId,
+        threadId: session.agentThreadId,
         cwd: session.workspacePath
       });
       const result = await this.request("thread/resume", {
-        threadId: session.codexThreadId,
+        threadId: session.agentThreadId,
         cwd: session.workspacePath,
         approvalPolicy: "never",
         sandbox: "danger-full-access",
@@ -228,14 +215,14 @@ export class AppServerClient extends EventEmitter {
   async startTurn(
     threadId: string,
     cwd: string,
-    input: readonly CodexInputItem[]
+    input: readonly AgentInputItem[]
   ): Promise<StartedTurn> {
     logger.debug("Starting Codex turn", {
       threadId,
       cwd,
       inputItemCount: input.length
     });
-    const requestInput = [...input];
+    const requestInput = toCodexWireInput(input);
     const result = await this.request("turn/start", {
       threadId,
       input: requestInput,
@@ -254,7 +241,7 @@ export class AppServerClient extends EventEmitter {
       turn: { id: string };
     };
 
-    const completion = new Promise<CodexTurnResult>((resolve, reject) => {
+    const completion = new Promise<AgentTurnResult>((resolve, reject) => {
       this.#activeTurns.set(result.turn.id, {
         threadId,
         turnId: result.turn.id,
@@ -272,7 +259,7 @@ export class AppServerClient extends EventEmitter {
 
   async steerTurn(options: SteerTurnOptions): Promise<void> {
     const maxAttempts = 8;
-    const requestInput = [...options.input];
+    const requestInput = toCodexWireInput(options.input);
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
